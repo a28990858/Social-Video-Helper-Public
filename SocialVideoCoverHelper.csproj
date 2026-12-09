@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType><TargetFramework>net472</TargetFramework><UseWindowsForms>true</UseWindowsForms><LangVersion>latest</LangVersion><AssemblyName>SocialVideoCoverHelper</AssemblyName><RootNamespace>SocialVideoCoverHelper</RootNamespace>
+    <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <DebugSymbols>false</DebugSymbols>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+    <!-- Developer builds belong in temporary storage, not beside the deliverable. -->
+    <OutputPath>$(TEMP)\SocialCoverHelper\Debug\</OutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="tests\**\*.cs" />
+    <EmbeddedResource Include="assets\fonts\Roboto-Regular.ttf"><LogicalName>fonts.Roboto-Regular.ttf</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="assets\fonts\Roboto-Bold.ttf"><LogicalName>fonts.Roboto-Bold.ttf</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="assets\fonts\OFL.txt"><LogicalName>fonts.OFL.txt</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="assets\icons\*.svg"><LogicalName>icons.%(Filename)%(Extension)</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="tools\ffmpeg\ffmpeg.exe"><LogicalName>ffmpeg.exe</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="tools\ffmpeg\ffprobe.exe"><LogicalName>ffprobe.exe</LogicalName></EmbeddedResource>
+  </ItemGroup>
+</Project>

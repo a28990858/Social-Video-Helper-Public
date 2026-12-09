@@ -1,0 +1,40 @@
+Social Video Helper — User Guide
+
+GETTING STARTED
+
+1. Extract all files from the ZIP before running the app.
+2. Run Social Video Helper.exe.
+3. Select a video, or drag a video into the app window.
+4. Use the video preview and playback controls to find the frame you want.
+5. Choose what you want to create, select an output location, and adjust the available settings.
+6. Select the create or export button and wait for processing to finish.
+
+FEATURES
+
+Cover + video
+Adds the selected frame to the beginning of the video. You can set how long the cover stays on screen and optionally add text. Text font, size, color, and position can be adjusted.
+
+Extract cover image
+Exports the frame at the selected time as a PNG image for use as a thumbnail, preview image, or social media cover.
+
+Compress video only
+Creates a smaller H.264 MP4. The app targets about 92 MB and keeps the final file below 100 MB. If the video cannot be reduced below 100 MB at the minimum quality setting, no output file is saved.
+
+For Compress video, and for Cover + video when Keep output under 100 MB for Instagram is selected, videos exceeding the target dimensions are resized to fit a 1080 × 1920 portrait or 1920 × 1080 landscape frame. The original aspect ratio is preserved, with padding added where needed. Videos already within the target dimensions are not resized.
+
+SUPPORTED FILES
+
+Input video: MP4, MOV, M4V, AVI, and WebM
+Video output: MP4
+Cover image output: PNG
+
+Some damaged videos or videos using uncommon codecs may not work even when the filename extension is supported.
+
+IMPORTANT INFORMATION
+
+- Windows 10 or Windows 11 is required.
+- Keep at least 2 GB of free disk space. Long or high-resolution videos may require more space while processing.
+- The original video is never overwritten. If the selected output file already exists, the app asks before replacing it.
+- You can cancel an export while it is running. An incomplete output file will not be kept.
+- All video processing happens locally on your computer. Videos are not uploaded, and no internet connection is required.
+- The app is not currently code-signed. Windows SmartScreen may show a warning the first time it runs. Only use a copy obtained from a source you trust.
