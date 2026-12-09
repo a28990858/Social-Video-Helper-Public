@@ -12,6 +12,10 @@ class UiMediaSmoke
     static T Field<T>(object app, string name) { return (T)app.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic).GetValue(app); }
     static void Call(object app, string name, params object[] args) { app.GetType().GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic).Invoke(app, args); }
     static void Wait(Func<bool> predicate, string message) { var sw = Stopwatch.StartNew(); while (!predicate() && sw.ElapsedMilliseconds < 15000) { Application.DoEvents(); Thread.Sleep(20); } if (!predicate()) throw new Exception(message); Console.WriteLine("PASS " + message); }
+    static string[] RenderTemps(string folder)
+    {
+        return Directory.GetFiles(folder, "social-video-helper.rendering.*").OrderBy(path => path).ToArray();
+    }
     [STAThread] static int Main(string[] args)
     {
         try
@@ -28,10 +32,13 @@ class UiMediaSmoke
                 Field<Button>(app,"previewPlay").PerformClick(); Wait(() => preview.Playing && Field<Button>(app,"previewPlay").AccessibleName.StartsWith("Playing"), "playing state visual");
                 Field<Button>(app,"previewPlay").PerformClick(); Wait(() => !preview.Playing && Field<Button>(app,"previewPlay").AccessibleName.StartsWith("Paused"), "paused state visual");
                 string folder = Path.GetDirectoryName(args[0]);
+                string[] initialTemps = RenderTemps(folder);
                 foreach (var mode in new[] { "imageMode", "compressMode", "coverVideoMode" })
                 {
                     Field<RadioButton>(app,mode).Checked = true;
                     string path = Path.Combine(folder, mode + "-" + Guid.NewGuid().ToString("N") + (mode == "imageMode" ? ".png" : ".mp4"));
+                    string legacyTemp = path + ".rendering" + Path.GetExtension(path);
+                    File.WriteAllText(legacyTemp, "existing file");
                     Field<TextBox>(app,"output").Text = path; Field<TextBox>(app,"coverTime").Text = "00:00:00.0";
                     Field<TextBox>(app,"hold").Text = "0.1";
                     bool done = false;
@@ -46,17 +53,24 @@ class UiMediaSmoke
                         timer.Start(); Call(app,"CreateClick", app, EventArgs.Empty); timer.Stop();
                     }
                     if (!done || !File.Exists(path) || new FileInfo(path).Length == 0) throw new Exception("Export failed: " + mode);
-                    if (File.Exists(path + ".rendering.mp4") || File.Exists(path + ".rendering.png")) throw new Exception("Temporary output remained");
+                    if (File.ReadAllText(legacyTemp) != "existing file") throw new Exception("Existing file was overwritten");
+                    File.Delete(legacyTemp);
+                    if (!RenderTemps(folder).SequenceEqual(initialTemps)) throw new Exception("Temporary output remained");
                     Console.WriteLine("PASS export " + mode + " => " + path);
                 }
                 string cancelledPath = Path.Combine(folder, "cancelled-" + Guid.NewGuid().ToString("N") + ".mp4");
+                string legacyCancelledTemp = cancelledPath + ".rendering.mp4";
+                File.WriteAllText(legacyCancelledTemp, "existing file");
                 Field<TextBox>(app,"output").Text = cancelledPath; Field<TextBox>(app,"hold").Text = "120";
                 using (var timer = new System.Windows.Forms.Timer { Interval = 100 })
                 {
                     timer.Tick += delegate { if (Field<Process>(app,"activeProcess") != null) { timer.Stop(); Call(app,"CancelClick",app,EventArgs.Empty); } };
                     timer.Start(); Call(app,"CreateClick",app,EventArgs.Empty); timer.Stop();
                 }
-                if (!Field<bool>(app,"cancelRequested") || File.Exists(cancelledPath) || File.Exists(cancelledPath + ".rendering.mp4") || Field<bool>(app,"working")) throw new Exception("Cancellation did not clean up export");
+                if (!Field<bool>(app,"cancelRequested") || File.Exists(cancelledPath) || Field<bool>(app,"working") ||
+                    !RenderTemps(folder).SequenceEqual(initialTemps)) throw new Exception("Cancellation did not clean up export");
+                if (File.ReadAllText(legacyCancelledTemp) != "existing file") throw new Exception("Cancellation changed an existing file");
+                File.Delete(legacyCancelledTemp);
                 Console.WriteLine("PASS active export cancellation cleans temporary files and restores UI");
             }
             return 0;
