@@ -79,7 +79,7 @@ public sealed partial class SocialVideoCoverHelperApp : Form
     Button create = new ActionButton(), cancel = new ActionButton(); ProgressBar progress = new ProgressBar(); Label status = new Label(), estimate = new Label(), title = new HeaderTitleLabel(), eyebrow = new Label(), modePrompt, modeDescription;
     Label inputLabel, outputLabel, timeLabel, holdLabel, secondsLabel, colorLabel, positionLabel, sizeLabel, fontLabel;
     Panel header = new Panel(), main = new Panel(), sourceCard, coverCard, textCard, styleCard;
-    readonly List<Panel> cards = new List<Panel>(); readonly List<FontEntry> installedFonts = new List<FontEntry>(); readonly Dictionary<Control, Font> baseFonts = new Dictionary<Control, Font>(); bool dark, working, cancelRequested; volatile int pendingProgress; Process activeProcess; string toolDir, captionFile, activeTemp; int videoWidth = 1080;
+    readonly List<Panel> cards = new List<Panel>(); readonly List<FontEntry> installedFonts = new List<FontEntry>(); readonly Dictionary<Control, Font> baseFonts = new Dictionary<Control, Font>(); bool dark, working, cancelRequested; volatile int pendingProgress; Process activeProcess; string toolDir, captionFile; int videoWidth = 1080;
     Color Bg { get { return dark ? Color.FromArgb(24, 24, 28) : Color.FromArgb(247, 251, 255); } }
     Color Card { get { return dark ? Color.FromArgb(34, 34, 36) : Color.White; } }
     Color Ink { get { return dark ? UiDrawing.DarkText : Color.FromArgb(34, 34, 36); } }
@@ -274,13 +274,16 @@ public sealed partial class SocialVideoCoverHelperApp : Form
 
     void CreateClick(object sender, EventArgs e)
     {
+        if (working) return;
+        string temporaryOutput = null;
         try
         {
             if (!ValidateFields()) throw new Exception("Fill in every required field marked with *.");
+            string destination = Path.GetFullPath(output.Text);
             bool replaceExisting = false;
-            if (File.Exists(output.Text))
+            if (File.Exists(destination))
             {
-                if (String.Equals(Path.GetFullPath(input.Text), Path.GetFullPath(output.Text), StringComparison.OrdinalIgnoreCase)) throw new Exception("The output must be a different file from the input video.");
+                if (String.Equals(Path.GetFullPath(input.Text), destination, StringComparison.OrdinalIgnoreCase)) throw new Exception("The output must be a different file from the input video.");
                 DialogResult replace = MessageBox.Show("An output file with this name already exists. Replace it?", "Confirm replacement", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
                 if (replace != DialogResult.Yes) return;
                 replaceExisting = true;
@@ -291,12 +294,12 @@ public sealed partial class SocialVideoCoverHelperApp : Form
             BeginWork(); Busy("Preparing video engine..."); toolDir = null; toolDir = EnsureTools(); string probe = Path.Combine(toolDir, "ffprobe.exe"), ffmpeg = Path.Combine(toolDir, "ffmpeg.exe");
             double total = Double.Parse(Run(probe, "-v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 " + Quote(input.Text)).Trim(), CultureInfo.InvariantCulture);
             int videoHeight; ProbeVideoDimensions(probe, out videoWidth, out videoHeight);
-            string temp = output.Text + (imageMode.Checked ? ".rendering.png" : ".rendering.mp4"); activeTemp = temp;
+            temporaryOutput = ReserveTemporaryOutput(destination);
             if (imageMode.Checked)
             {
                 double seconds = ParseTime(coverTime.Text); if (seconds < 0 || seconds >= total) throw new Exception("Check the cover time.");
                 PrepareCaptionFile(videoWidth, size);
-                Busy("Exporting cover image..."); ExportCoverImage(ffmpeg, seconds, temp);
+                Busy("Exporting cover image..."); ExportCoverImage(ffmpeg, seconds, temporaryOutput);
             }
             else
             {
@@ -305,7 +308,7 @@ public sealed partial class SocialVideoCoverHelperApp : Form
                 {
                     bool resize = CompressionScaleFilter(videoWidth, videoHeight).Length > 0;
                     Busy(resize ? "Resizing and compressing for Instagram..." : "Compressing for Instagram...");
-                    CompressOnly(ffmpeg, hasAudio, total, temp, videoWidth, videoHeight);
+                    CompressOnly(ffmpeg, hasAudio, total, temporaryOutput, videoWidth, videoHeight);
                 }
                 else
                 {
@@ -314,15 +317,48 @@ public sealed partial class SocialVideoCoverHelperApp : Form
                     int coverWidth = scale.StartsWith("scale=1080:", StringComparison.Ordinal) ? 1080 : scale.Length > 0 ? 1920 : videoWidth;
                     PrepareCaptionFile(coverWidth, size);
                     Busy(igLimit.Checked ? (scale.Length > 0 ? "Resizing, rendering, and compressing..." : "Rendering and compressing...") : "Rendering video...");
-                    RenderCover(ffmpeg, BuildFilter(seconds, coverDuration, hasAudio, size, scale), hasAudio, total + coverDuration, temp, igLimit.Checked);
+                    RenderCover(ffmpeg, BuildFilter(seconds, coverDuration, hasAudio, size, scale), hasAudio, total + coverDuration, temporaryOutput, igLimit.Checked);
                 }
             }
-            if (cancelRequested) throw new OperationCanceledException(); if (replaceExisting && File.Exists(output.Text)) File.Replace(temp, output.Text, null); else File.Move(temp, output.Text); activeTemp = null; status.Text = "Done — " + output.Text; ShowExportDone();
+            if (cancelRequested) throw new OperationCanceledException();
+            if (replaceExisting && File.Exists(destination)) File.Replace(temporaryOutput, destination, null);
+            else File.Move(temporaryOutput, destination);
+            temporaryOutput = null;
+            status.Text = "Done — " + destination;
+            ShowExportDone();
         }
         catch (OperationCanceledException) { status.ForeColor = Muted; status.Text = "Cancelled — your original video was not changed."; }
         catch (Exception ex) { CloseExportProgress(); status.ForeColor = Danger; status.Text = "Export could not be completed."; MessageBox.Show(ex.Message, "Could not create file", MessageBoxButtons.OK, MessageBoxIcon.Error); }
-        finally { if (!String.IsNullOrEmpty(captionFile) && File.Exists(captionFile)) File.Delete(captionFile); captionFile = null; if (!String.IsNullOrEmpty(activeTemp) && File.Exists(activeTemp)) File.Delete(activeTemp); activeTemp = null; CleanupTools(toolDir); toolDir = null; EndWork(); ValidateFields(); if (status.ForeColor != Danger) status.ForeColor = Muted; }
+        finally
+        {
+            DeleteExportTemporaryFile(temporaryOutput);
+            DeleteExportTemporaryFile(captionFile);
+            captionFile = null;
+            CleanupTools(toolDir);
+            toolDir = null;
+            EndWork();
+            ValidateFields();
+            if (status.ForeColor != Danger) status.ForeColor = Muted;
+        }
     }
+
+    static string ReserveTemporaryOutput(string destination)
+    {
+        // Keep the intermediate beside the destination for the final move or replace.
+        string name = "social-video-helper.rendering." + Guid.NewGuid().ToString("N") + Path.GetExtension(destination);
+        string path = Path.Combine(Path.GetDirectoryName(destination), name);
+        using (FileStream reservation = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            return path;
+    }
+
+    static void DeleteExportTemporaryFile(string path)
+    {
+        if (String.IsNullOrEmpty(path)) return;
+        try { File.Delete(path); }
+        catch (IOException) { /* File in use or output folder unavailable. */ }
+        catch (UnauthorizedAccessException) { /* Cleanup must not prevent resetting the export UI. */ }
+    }
+
     void CompressOnly(string ffmpeg, bool audio, double duration, string target, int width, int height)
     {
         int kbps = Math.Max(350, (int)((92d * 1024d * 1024d * 8d / duration / 1000d) - (audio ? 128 : 0)));
